@@ -313,6 +313,50 @@ pub async fn ai_ask(
 }
 
 // ---------------------------------------------------------------------------
+// Verified queries (Ask memory)
+// ---------------------------------------------------------------------------
+
+use dbx_core::ai::text2sql::verified::VerifiedQuery;
+
+#[derive(Deserialize)]
+pub struct SaveVerifiedQueryRequest {
+    pub query: VerifiedQuery,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListVerifiedQueriesRequest {
+    pub connection_id: String,
+}
+
+#[derive(Deserialize)]
+pub struct DeleteVerifiedQueryRequest {
+    pub id: String,
+}
+
+pub async fn ai_save_verified_query(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<SaveVerifiedQueryRequest>,
+) -> Result<Json<VerifiedQuery>, AppError> {
+    Ok(Json(state.app.storage.save_verified_query(body.query).await.map_err(AppError::from)?))
+}
+
+pub async fn ai_list_verified_queries(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<ListVerifiedQueriesRequest>,
+) -> Result<Json<Vec<VerifiedQuery>>, AppError> {
+    Ok(Json(state.app.storage.load_verified_queries(&body.connection_id).await.map_err(AppError::from)?))
+}
+
+pub async fn ai_delete_verified_query(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<DeleteVerifiedQueryRequest>,
+) -> Result<Json<()>, AppError> {
+    state.app.storage.delete_verified_query(&body.id).await.map_err(AppError::from)?;
+    Ok(Json(()))
+}
+
+// ---------------------------------------------------------------------------
 // AI test connection
 // ---------------------------------------------------------------------------
 

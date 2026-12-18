@@ -7,3 +7,4 @@
 pub mod ask;
 pub mod linker;
 pub mod schema_source;
+pub mod verified;

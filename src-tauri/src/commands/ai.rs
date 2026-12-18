@@ -109,6 +109,27 @@ pub async fn ai_ask(
 }
 
 #[tauri::command]
+pub async fn ai_save_verified_query(
+    state: State<'_, Arc<AppState>>,
+    query: dbx_core::ai::text2sql::verified::VerifiedQuery,
+) -> Result<dbx_core::ai::text2sql::verified::VerifiedQuery, String> {
+    state.storage.save_verified_query(query).await
+}
+
+#[tauri::command]
+pub async fn ai_list_verified_queries(
+    state: State<'_, Arc<AppState>>,
+    connection_id: String,
+) -> Result<Vec<dbx_core::ai::text2sql::verified::VerifiedQuery>, String> {
+    state.storage.load_verified_queries(&connection_id).await
+}
+
+#[tauri::command]
+pub async fn ai_delete_verified_query(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    state.storage.delete_verified_query(&id).await
+}
+
+#[tauri::command]
 pub async fn ai_stream(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,

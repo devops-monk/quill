@@ -372,6 +372,9 @@ export const buildDataCompareSyncPlan = forward("buildDataCompareSyncPlan");
 // AI
 export const aiComplete = forward("aiComplete");
 export const aiAsk = forward("aiAsk");
+export const aiSaveVerifiedQuery = forward("aiSaveVerifiedQuery");
+export const aiListVerifiedQueries = forward("aiListVerifiedQueries");
+export const aiDeleteVerifiedQuery = forward("aiDeleteVerifiedQuery");
 export const aiStream = forward("aiStream");
 export const aiAgentStream = forward("aiAgentStream");
 export const aiCancelStream = forward("aiCancelStream");
@@ -1030,6 +1033,7 @@ export type {
   AiToolCallRef,
   AiAskAnswer,
   AiAskRequest,
+  VerifiedQuery,
   AiCompletionRequest,
   AiTaskContract,
   AiStreamChunk,

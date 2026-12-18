@@ -97,6 +97,7 @@ import type {
   AgentDriverInfo,
   AiAskAnswer,
   AiAskRequest,
+  VerifiedQuery,
   AiCompletionRequest,
   AiStreamChunk,
   AiConversation,
@@ -2161,6 +2162,18 @@ export async function buildDataCompareSyncPlan(options: DataCompareSyncPlanOptio
 
 export async function aiComplete(request: AiCompletionRequest): Promise<string> {
   return post("/api/ai/complete", { request });
+}
+
+export async function aiSaveVerifiedQuery(query: VerifiedQuery): Promise<VerifiedQuery> {
+  return post("/api/ai/verified/save", { query });
+}
+
+export async function aiListVerifiedQueries(connectionId: string): Promise<VerifiedQuery[]> {
+  return post("/api/ai/verified/list", { connectionId });
+}
+
+export async function aiDeleteVerifiedQuery(id: string): Promise<void> {
+  return post("/api/ai/verified/delete", { id });
 }
 
 export async function aiAsk(request: AiAskRequest): Promise<AiAskAnswer> {

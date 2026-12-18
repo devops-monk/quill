@@ -19,6 +19,7 @@ use uuid::Uuid;
 #[cfg(feature = "mq-admin")]
 use dbx_types::mqtt::{MqttMessage, MqttMessageDirection};
 
+use crate::ai::text2sql::verified::VerifiedQuery;
 use crate::ai::{
     AiChatMessage, AiChatSelectionState, AiConfig, AiConfigItem, AiConversation, AiProvider, AiRun, AiRunFifoCategory,
     AiRunStatus,
@@ -129,6 +130,7 @@ const USER_DATA_TABLES: &[&str] = &[
     "ai_configs",
     "state_store",
     "prompt_templates",
+    "verified_queries",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1283,6 +1285,16 @@ const SCHEMA_STATEMENTS: &[&str] = &[
         created_at TEXT NOT NULL DEFAULT '',
         updated_at TEXT NOT NULL DEFAULT ''
     )",
+    "CREATE TABLE IF NOT EXISTS verified_queries (
+        id TEXT PRIMARY KEY,
+        connection_id TEXT NOT NULL,
+        database TEXT NOT NULL DEFAULT '',
+        schema_name TEXT NOT NULL DEFAULT '',
+        question TEXT NOT NULL,
+        sql TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT ''
+    )",
+    "CREATE INDEX IF NOT EXISTS idx_verified_queries_connection ON verified_queries (connection_id)",
 ];
 
 fn migration_counts_json(preflight: &MigrationPreflight) -> String {
@@ -3010,6 +3022,18 @@ fn migrate_legacy_app_settings_secrets_sync(conn: &mut Connection, codec: &Secre
     tx.execute("UPDATE app_settings SET settings_json = ?1 WHERE id = 1", [updated])
         .map_err(|error| error.to_string())?;
     tx.commit().map_err(|error| error.to_string())
+}
+
+fn verified_query_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<VerifiedQuery> {
+    Ok(VerifiedQuery {
+        id: row.get(0)?,
+        connection_id: row.get(1)?,
+        database: row.get(2)?,
+        schema: row.get(3)?,
+        question: row.get(4)?,
+        sql: row.get(5)?,
+        created_at: row.get(6)?,
+    })
 }
 
 fn open_read_only_sqlite(path: &Path) -> Result<Connection, String> {
@@ -6498,6 +6522,70 @@ impl Storage {
                 .map_err(|e| e.to_string())?;
                 Ok(PromptTemplate { id, name, content, created_at: now.clone(), updated_at: now })
             }
+        })
+        .await
+    }
+
+    // Verified queries (Ask memory)
+
+    /// Store a confirmed question/SQL pair. Saving the same question and SQL for a
+    /// connection again returns the existing entry instead of adding a duplicate.
+    pub async fn save_verified_query(&self, query: VerifiedQuery) -> Result<VerifiedQuery, String> {
+        crate::ai::text2sql::verified::validate(&query.question, &query.sql)?;
+        let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        self.with_conn(move |conn| {
+            let existing: Option<VerifiedQuery> = conn
+                .query_row(
+                    "SELECT id, connection_id, database, schema_name, question, sql, created_at \
+                     FROM verified_queries WHERE connection_id = ?1 AND question = ?2 AND sql = ?3",
+                    params![query.connection_id, query.question, query.sql],
+                    verified_query_from_row,
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            if let Some(existing) = existing {
+                return Ok(existing);
+            }
+            let saved = VerifiedQuery { created_at: now, ..query };
+            conn.execute(
+                "INSERT INTO verified_queries (id, connection_id, database, schema_name, question, sql, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    saved.id,
+                    saved.connection_id,
+                    saved.database,
+                    saved.schema,
+                    saved.question,
+                    saved.sql,
+                    saved.created_at
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(saved)
+        })
+        .await
+    }
+
+    pub async fn load_verified_queries(&self, connection_id: &str) -> Result<Vec<VerifiedQuery>, String> {
+        let connection_id = connection_id.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, connection_id, database, schema_name, question, sql, created_at \
+                     FROM verified_queries WHERE connection_id = ?1 ORDER BY created_at DESC, id",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt.query_map(params![connection_id], verified_query_from_row).map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+    }
+
+    pub async fn delete_verified_query(&self, id: &str) -> Result<(), String> {
+        let id = id.to_string();
+        self.with_conn(move |conn| {
+            conn.execute("DELETE FROM verified_queries WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+            Ok(())
         })
         .await
     }
@@ -14671,6 +14759,39 @@ mod tests {
         assert!(storage.load_ai_config().await.unwrap().is_none(), "ai_config should be deleted");
         let old_providers = storage.load_ai_provider_configs().await.unwrap();
         assert!(old_providers.is_empty(), "ai_provider_configs should be deleted");
+
+        std::fs::remove_file(&db).ok();
+    }
+
+    // --- Verified queries ---
+
+    #[tokio::test]
+    async fn verified_queries_round_trip_dedupe_and_delete() {
+        use crate::ai::text2sql::verified::VerifiedQuery;
+        let db = temp_db_path("verified-queries");
+        let storage = crate::persistence::test_storage::open(&db).await.unwrap();
+        let make = |id: &str, connection: &str| VerifiedQuery {
+            id: id.to_string(),
+            connection_id: connection.to_string(),
+            database: "app".to_string(),
+            schema: String::new(),
+            question: "top customers by revenue".to_string(),
+            sql: "SELECT 1".to_string(),
+            created_at: String::new(),
+        };
+
+        let first = storage.save_verified_query(make("v1", "c1")).await.unwrap();
+        assert!(!first.created_at.is_empty());
+        let again = storage.save_verified_query(make("v2", "c1")).await.unwrap();
+        assert_eq!(again.id, "v1", "same question and SQL must not be stored twice");
+        storage.save_verified_query(make("v3", "c2")).await.unwrap();
+
+        assert_eq!(storage.load_verified_queries("c1").await.unwrap().len(), 1);
+        assert_eq!(storage.load_verified_queries("c2").await.unwrap().len(), 1);
+
+        storage.delete_verified_query("v1").await.unwrap();
+        assert!(storage.load_verified_queries("c1").await.unwrap().is_empty());
+        assert!(storage.save_verified_query(VerifiedQuery { sql: " ".into(), ..make("v4", "c1") }).await.is_err());
 
         std::fs::remove_file(&db).ok();
     }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw } from "@lucide/vue";
+import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck } from "@lucide/vue";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { aiAsk, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
+import { aiAsk, aiSaveVerifiedQuery, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
 import { useSettingsStore, normalizeAiConfig, getAiProviderPreset } from "@/stores/settingsStore";
 import { isAiConfigModelCandidate } from "@/lib/ai/aiConfigCandidates";
 import { runtimeEffortFromPreference } from "@/lib/ai/aiEffortPreference";
@@ -36,6 +36,8 @@ const error = ref("");
 const running = ref(false);
 const result = ref<QueryResult | null>(null);
 const runError = ref("");
+const verified = ref(false);
+const savingVerified = ref(false);
 
 const activeConfig = computed(() => {
   if (!settings.activeModel) return null;
@@ -80,6 +82,7 @@ async function ask(text = question.value) {
   try {
     const response = await aiAsk({ connectionId: props.connectionId, database: props.database, schema: props.schema, question: value, config: activeConfig.value });
     answer.value = response;
+    verified.value = false;
     sqlDraft.value = response.sql;
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -99,6 +102,20 @@ async function run() {
     runError.value = e instanceof Error ? e.message : String(e);
   } finally {
     running.value = false;
+  }
+}
+
+async function saveVerified() {
+  if (verified.value || savingVerified.value || !answer.value) return;
+  savingVerified.value = true;
+  runError.value = "";
+  try {
+    await aiSaveVerifiedQuery({ id: crypto.randomUUID(), connectionId: props.connectionId, database: props.database, schema: props.schema ?? "", question: question.value.trim(), sql: sqlDraft.value.trim(), createdAt: "" });
+    verified.value = true;
+  } catch (e) {
+    runError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    savingVerified.value = false;
   }
 }
 
@@ -190,10 +207,16 @@ function cell(value: string | number | boolean | null): string {
             {{ result ? "Run again" : "Run" }}
           </button>
           <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="openInEditor"><SquareTerminal class="h-3.5 w-3.5" />Open in editor</button>
+          <button type="button" :disabled="verified || savingVerified" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors disabled:opacity-100" :class="verified ? 'bg-success-bg text-success' : 'bg-muted hover:bg-accent'" @click="saveVerified">
+            <Loader2 v-if="savingVerified" class="h-3.5 w-3.5 animate-spin" />
+            <BadgeCheck v-else class="h-3.5 w-3.5" />
+            {{ verified ? "Saved as verified" : "Save as verified" }}
+          </button>
           <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="copySql"><Copy class="h-3.5 w-3.5" />Copy</button>
           <button type="button" class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted" @click="backToQuestion"><RotateCcw class="h-3.5 w-3.5" />New question</button>
         </div>
 
+        <p v-if="answer.verifiedExamples > 0" class="text-xs text-muted-foreground">Guided by {{ answer.verifiedExamples }} verified {{ answer.verifiedExamples === 1 ? "query" : "queries" }} you saved earlier.</p>
         <p v-if="answer.attempts > 1" class="text-xs text-muted-foreground">The first draft was rejected as unsafe, so it was corrected automatically.</p>
         <p v-if="runError" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ runError }}</p>
 

@@ -2137,6 +2137,9 @@ pub fn run() {
         .invoke_handler(migration_gate::guard_handler(route_external_commands(tauri::generate_handler![
             commands::ai::ai_complete,
             commands::ai::ai_ask,
+            commands::ai::ai_save_verified_query,
+            commands::ai::ai_list_verified_queries,
+            commands::ai::ai_delete_verified_query,
             commands::ai::ai_stream,
             commands::ai::ai_agent_stream,
             commands::ai::ai_cancel_stream,

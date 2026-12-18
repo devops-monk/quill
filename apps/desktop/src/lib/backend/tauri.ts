@@ -679,6 +679,29 @@ export interface AiAskAnswer {
   assumptions: string[];
   tablesUsed: string[];
   attempts: number;
+  verifiedExamples: number;
+}
+
+export interface VerifiedQuery {
+  id: string;
+  connectionId: string;
+  database: string;
+  schema: string;
+  question: string;
+  sql: string;
+  createdAt: string;
+}
+
+export async function aiSaveVerifiedQuery(query: VerifiedQuery): Promise<VerifiedQuery> {
+  return invoke("ai_save_verified_query", { query });
+}
+
+export async function aiListVerifiedQueries(connectionId: string): Promise<VerifiedQuery[]> {
+  return invoke("ai_list_verified_queries", { connectionId });
+}
+
+export async function aiDeleteVerifiedQuery(id: string): Promise<void> {
+  return invoke("ai_delete_verified_query", { id });
 }
 
 export async function aiAsk(request: AiAskRequest): Promise<AiAskAnswer> {
