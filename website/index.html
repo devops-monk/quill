@@ -25,6 +25,7 @@
       </a>
       <nav aria-label="Sections">
         <a href="#how">How it works</a>
+        <a href="#ask-tools">Ask</a>
         <a href="#client">Client</a>
         <a href="tutorial/">Get started</a>
         <a href="https://github.com/devops-monk/quill">GitHub</a>
@@ -111,9 +112,22 @@
         </li>
         <li>
           <h3>Check and run</h3>
-          <p>You see the tables it used, the SQL, the rows and a chart. Edit the query, open it in the editor or save it. Changes to data wait for your approval.</p>
+          <p>You see the tables it used, the SQL, the rows and a chart. Edit the query, open it in the editor, save it as verified or pin it to a dashboard. Changes to data wait for your approval.</p>
         </li>
       </ol>
+    </section>
+
+    <section class="client ask-tools" id="ask-tools" aria-labelledby="ask-tools-title">
+      <h2 id="ask-tools-title">Press ⌘K. Ask anything.</h2>
+      <p class="section-lede">One prompt, from anywhere in Quill. Ctrl+K on Windows and Linux.</p>
+      <ul class="features">
+        <li><strong>Checked before you see it</strong> Every answer is a single read-only query. If the first draft is unsafe or unusable, Quill sends it back to the model once to be fixed, and tells you when it did.</li>
+        <li><strong>Edit and run</strong> Change the SQL, run it, and read the result as a table or an automatic chart: lines for dates, bars for categories, a donut for a few parts of a whole.</li>
+        <li><strong>Teach it your way</strong> Save an answer as verified. Next time you ask something similar, Quill shows the model your query as an example, so it reuses your tables and definitions.</li>
+        <li><strong>Pin to a dashboard</strong> Keep the answers you check often. Each tile re-runs its read-only query when you open the dashboard, and you can rename, reorder or remove them.</li>
+        <li><strong>See what it knows</strong> A schema index view shows which databases Quill has read, how much of each, and lets you re-read one with a click.</li>
+        <li><strong>Measured, not guessed</strong> The repository ships a text-to-SQL test harness that scores answers by whether they return the same rows as a known-good query.</li>
+      </ul>
     </section>
 
     <section class="dark" id="schema">
