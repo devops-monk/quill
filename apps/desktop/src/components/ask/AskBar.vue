@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck } from "@lucide/vue";
+import VerifiedQueriesList from "./VerifiedQueriesList.vue";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { aiAsk, aiSaveVerifiedQuery, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
 import { useSettingsStore, normalizeAiConfig, getAiProviderPreset } from "@/stores/settingsStore";
@@ -37,6 +38,7 @@ const error = ref("");
 const running = ref(false);
 const result = ref<QueryResult | null>(null);
 const runError = ref("");
+const view = ref<"ask" | "verified">("ask");
 const verified = ref(false);
 const savingVerified = ref(false);
 
@@ -54,6 +56,7 @@ watch(
   () => props.open,
   async (open) => {
     if (!open) return;
+    view.value = "ask";
     question.value = "";
     answer.value = null;
     result.value = null;
@@ -120,6 +123,16 @@ async function saveVerified() {
   }
 }
 
+function askAgain(text: string) {
+  view.value = "ask";
+  void ask(text);
+}
+
+function openSqlInEditor(sql: string) {
+  emit("open-in-editor", sql);
+  emit("update:open", false);
+}
+
 function backToQuestion() {
   answer.value = null;
   result.value = null;
@@ -164,84 +177,94 @@ function cell(value: string | number | boolean | null): string {
     <DialogContent class="quill-ask-bar max-h-[85vh] gap-0 p-0" :class="answer ? 'max-w-4xl' : 'max-w-2xl'" :show-close-button="false">
       <DialogTitle class="sr-only">Ask your data</DialogTitle>
 
-      <div class="flex items-start gap-3 px-5 pt-5 pb-3">
-        <Loader2 v-if="asking" class="mt-1 h-5 w-5 shrink-0 animate-spin text-primary" />
-        <Sparkles v-else class="mt-1 h-5 w-5 shrink-0 text-primary" />
-        <textarea
-          ref="inputRef"
-          v-model="question"
-          :rows="answer ? 1 : 2"
-          :disabled="asking"
-          class="min-h-8 w-full resize-none bg-transparent text-lg leading-snug outline-none placeholder:text-muted-foreground/70"
-          placeholder="Ask your data…"
-          aria-label="Ask your data"
-          @keydown="onQuestionKeydown"
-        />
-      </div>
-
-      <p v-if="error" class="mx-5 mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ error }}</p>
-
-      <div v-if="!answer" class="flex flex-wrap gap-1.5 px-5 pb-3">
-        <button v-for="s in SUGGESTIONS" :key="s" type="button" :disabled="asking" class="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50" @click="ask(s)">
-          {{ s }}
-        </button>
-      </div>
-
-      <div v-else class="min-h-0 space-y-3 overflow-y-auto px-5 pb-4" data-ask-answer>
-        <p v-if="answer.explanation" class="text-sm leading-relaxed">{{ answer.explanation }}</p>
-
-        <ul v-if="answer.assumptions.length" class="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
-          <li v-for="a in answer.assumptions" :key="a">{{ a }}</li>
-        </ul>
-
-        <div v-if="answer.tablesUsed.length" class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs text-muted-foreground">Tables used</span>
-          <span v-for="t in answer.tablesUsed" :key="t" class="rounded-full bg-accent px-2.5 py-0.5 font-mono text-xs text-accent-foreground">{{ t }}</span>
+      <template v-if="view === 'ask'">
+        <div class="flex items-start gap-3 px-5 pt-5 pb-3">
+          <Loader2 v-if="asking" class="mt-1 h-5 w-5 shrink-0 animate-spin text-primary" />
+          <Sparkles v-else class="mt-1 h-5 w-5 shrink-0 text-primary" />
+          <textarea
+            ref="inputRef"
+            v-model="question"
+            :rows="answer ? 1 : 2"
+            :disabled="asking"
+            class="min-h-8 w-full resize-none bg-transparent text-lg leading-snug outline-none placeholder:text-muted-foreground/70"
+            placeholder="Ask your data…"
+            aria-label="Ask your data"
+            @keydown="onQuestionKeydown"
+          />
         </div>
 
-        <textarea v-model="sqlDraft" rows="6" spellcheck="false" class="w-full resize-y rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed outline-none focus-visible:border-primary" aria-label="Generated SQL" @keydown="onSqlKeydown" />
+        <p v-if="error" class="mx-5 mb-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ error }}</p>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <button type="button" :disabled="!canRun" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity disabled:opacity-50" @click="run">
-            <Loader2 v-if="running" class="h-3.5 w-3.5 animate-spin" />
-            <Play v-else class="h-3.5 w-3.5" />
-            {{ result ? "Run again" : "Run" }}
+        <div v-if="!answer" class="flex flex-wrap gap-1.5 px-5 pb-3">
+          <button v-for="s in SUGGESTIONS" :key="s" type="button" :disabled="asking" class="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50" @click="ask(s)">
+            {{ s }}
           </button>
-          <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="openInEditor"><SquareTerminal class="h-3.5 w-3.5" />Open in editor</button>
-          <button type="button" :disabled="verified || savingVerified" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors disabled:opacity-100" :class="verified ? 'bg-success-bg text-success' : 'bg-muted hover:bg-accent'" @click="saveVerified">
-            <Loader2 v-if="savingVerified" class="h-3.5 w-3.5 animate-spin" />
-            <BadgeCheck v-else class="h-3.5 w-3.5" />
-            {{ verified ? "Saved as verified" : "Save as verified" }}
-          </button>
-          <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="copySql"><Copy class="h-3.5 w-3.5" />Copy</button>
-          <button type="button" class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted" @click="backToQuestion"><RotateCcw class="h-3.5 w-3.5" />New question</button>
         </div>
 
-        <p v-if="answer.verifiedExamples > 0" class="text-xs text-muted-foreground">Guided by {{ answer.verifiedExamples }} verified {{ answer.verifiedExamples === 1 ? "query" : "queries" }} you saved earlier.</p>
-        <p v-if="answer.attempts > 1" class="text-xs text-muted-foreground">The first draft was rejected as unsafe, so it was corrected automatically.</p>
-        <p v-if="runError" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ runError }}</p>
+        <div v-else class="min-h-0 space-y-3 overflow-y-auto px-5 pb-4" data-ask-answer>
+          <p v-if="answer.explanation" class="text-sm leading-relaxed">{{ answer.explanation }}</p>
 
-        <div v-if="result" class="overflow-hidden rounded-lg border border-border">
-          <div class="max-h-72 overflow-auto">
-            <table class="w-full border-collapse text-xs">
-              <thead class="sticky top-0 bg-muted">
-                <tr>
-                  <th v-for="c in result.columns" :key="c" class="whitespace-nowrap border-b border-border px-3 py-1.5 text-left font-medium">{{ c }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(row, i) in previewRows" :key="i" class="odd:bg-muted/30">
-                  <td v-for="(value, j) in row" :key="j" class="max-w-64 truncate whitespace-nowrap px-3 py-1 font-mono" :class="value === null ? 'text-muted-foreground/60 italic' : ''">{{ cell(value) }}</td>
-                </tr>
-              </tbody>
-            </table>
+          <ul v-if="answer.assumptions.length" class="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+            <li v-for="a in answer.assumptions" :key="a">{{ a }}</li>
+          </ul>
+
+          <div v-if="answer.tablesUsed.length" class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs text-muted-foreground">Tables used</span>
+            <span v-for="t in answer.tablesUsed" :key="t" class="rounded-full bg-accent px-2.5 py-0.5 font-mono text-xs text-accent-foreground">{{ t }}</span>
           </div>
-          <div class="border-t border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{{ result.rows.length > MAX_PREVIEW_ROWS || result.truncated ? `First ${MAX_PREVIEW_ROWS} rows` : `${result.rows.length} rows` }} · {{ result.execution_time_ms }} ms</div>
+
+          <textarea v-model="sqlDraft" rows="6" spellcheck="false" class="w-full resize-y rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed outline-none focus-visible:border-primary" aria-label="Generated SQL" @keydown="onSqlKeydown" />
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" :disabled="!canRun" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition-opacity disabled:opacity-50" @click="run">
+              <Loader2 v-if="running" class="h-3.5 w-3.5 animate-spin" />
+              <Play v-else class="h-3.5 w-3.5" />
+              {{ result ? "Run again" : "Run" }}
+            </button>
+            <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="openInEditor"><SquareTerminal class="h-3.5 w-3.5" />Open in editor</button>
+            <button type="button" :disabled="verified || savingVerified" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors disabled:opacity-100" :class="verified ? 'bg-success-bg text-success' : 'bg-muted hover:bg-accent'" @click="saveVerified">
+              <Loader2 v-if="savingVerified" class="h-3.5 w-3.5 animate-spin" />
+              <BadgeCheck v-else class="h-3.5 w-3.5" />
+              {{ verified ? "Saved as verified" : "Save as verified" }}
+            </button>
+            <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="copySql"><Copy class="h-3.5 w-3.5" />Copy</button>
+            <button type="button" class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted" @click="backToQuestion"><RotateCcw class="h-3.5 w-3.5" />New question</button>
+          </div>
+
+          <p v-if="answer.verifiedExamples > 0" class="text-xs text-muted-foreground">Guided by {{ answer.verifiedExamples }} verified {{ answer.verifiedExamples === 1 ? "query" : "queries" }} you saved earlier.</p>
+          <p v-if="answer.attempts > 1" class="text-xs text-muted-foreground">The first draft was rejected as unsafe, so it was corrected automatically.</p>
+          <p v-if="runError" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ runError }}</p>
+
+          <div v-if="result" class="overflow-hidden rounded-lg border border-border">
+            <div class="max-h-72 overflow-auto">
+              <table class="w-full border-collapse text-xs">
+                <thead class="sticky top-0 bg-muted">
+                  <tr>
+                    <th v-for="c in result.columns" :key="c" class="whitespace-nowrap border-b border-border px-3 py-1.5 text-left font-medium">{{ c }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, i) in previewRows" :key="i" class="odd:bg-muted/30">
+                    <td v-for="(value, j) in row" :key="j" class="max-w-64 truncate whitespace-nowrap px-3 py-1 font-mono" :class="value === null ? 'text-muted-foreground/60 italic' : ''">{{ cell(value) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="border-t border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">{{ result.rows.length > MAX_PREVIEW_ROWS || result.truncated ? `First ${MAX_PREVIEW_ROWS} rows` : `${result.rows.length} rows` }} · {{ result.execution_time_ms }} ms</div>
+          </div>
         </div>
+      </template>
+      <div v-else class="flex items-center gap-2 px-5 pt-5 pb-3">
+        <BadgeCheck class="h-5 w-5 text-primary" />
+        <h2 class="text-lg font-semibold tracking-tight">Verified queries</h2>
       </div>
+      <VerifiedQueriesList v-if="view === 'verified'" :connection-id="connectionId" @open-in-editor="openSqlInEditor" @ask-again="askAgain" />
 
       <div class="flex items-center justify-between border-t border-border/60 px-5 py-2.5 text-xs text-muted-foreground">
-        <span class="truncate">{{ contextLabel ? `Asking ${contextLabel}` : "No connection selected" }}</span>
+        <span class="flex min-w-0 items-center gap-3">
+          <span class="truncate">{{ contextLabel ? `Asking ${contextLabel}` : "No connection selected" }}</span>
+          <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = view === 'ask' ? 'verified' : 'ask'">{{ view === "ask" ? "Verified queries" : "Back to Ask" }}</button>
+        </span>
         <span class="flex items-center gap-1.5"><kbd class="rounded bg-muted px-1.5 py-0.5 font-sans">Esc</kbd> close <CornerDownLeft class="ml-2 h-3 w-3" /> ask</span>
       </div>
     </DialogContent>
