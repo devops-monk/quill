@@ -5,6 +5,7 @@
 //! `search_schema` tool in `agent_tools`.
 
 pub mod ask;
+pub mod eval;
 pub mod linker;
 pub mod schema_source;
 pub mod verified;

@@ -10,13 +10,13 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::linker::{LinkOptions, SchemaIndex};
+use super::linker::{LinkOptions, SchemaIndex, TableDoc};
 use super::schema_source;
 use super::verified;
 use crate::ai::{self, AiCompletionRequest, AiConfig, AiMessage};
 use crate::connection::AppState;
 use crate::models::connection::DatabaseType;
-use crate::sql_risk::{prove_read_only_for_database, ReadProof};
+use crate::sql_risk::{classify_sql_risk_for_database, prove_read_only_for_database, ReadProof, SqlRisk};
 
 const SCHEMA_CHAR_BUDGET: usize = 12_000;
 const MAX_ATTEMPTS: usize = 2;
@@ -97,9 +97,15 @@ pub fn rejection_reason(sql: &str, database_type: DatabaseType) -> Option<String
     if sql.contains(';') {
         return Some("it contains more than one statement; return exactly one".to_string());
     }
-    match prove_read_only_for_database(sql, database_type) {
-        ReadProof::ProvenReadOnly => None,
-        ReadProof::Unproven => Some("it is not provably read-only; return a single SELECT query".to_string()),
+    if prove_read_only_for_database(sql, database_type) == ReadProof::ProvenReadOnly {
+        return None;
+    }
+    // The strict proof exists only for the MySQL, PostgreSQL and Oracle families.
+    // Every other engine (SQLite, SQL Server, ClickHouse, ...) falls back to the
+    // risk classifier the agent already trusts to gate writes.
+    match classify_sql_risk_for_database(sql, database_type) {
+        Ok(SqlRisk::ReadOnly) => None,
+        _ => Some("it is not provably read-only; return a single SELECT query".to_string()),
     }
 }
 
@@ -147,14 +153,46 @@ pub async fn ask(state: &AppState, request: AskRequest) -> Result<AskAnswer, Str
     if loaded.docs.is_empty() {
         return Err("No tables found in this database/schema, so there is nothing to ask about.".to_string());
     }
-    let table_names: Vec<String> = loaded.docs.iter().map(|doc| doc.name.clone()).collect();
-    let index = SchemaIndex::new(loaded.docs);
+    // Verified queries are a bonus: if they cannot be loaded, ask without them.
+    let remembered = state.storage.load_verified_queries(&request.connection_id).await.unwrap_or_default();
+    answer_question(&ProviderCompleter, &request.config, database_type, loaded.docs, &remembered, question).await
+}
+
+/// Where the model's reply comes from. The app uses [`ProviderCompleter`]; the
+/// eval harness swaps in scripted or live completers.
+pub trait Completer {
+    fn complete(&self, request: &AiCompletionRequest) -> impl std::future::Future<Output = Result<String, String>>;
+}
+
+/// Calls the configured AI provider.
+pub struct ProviderCompleter;
+
+impl Completer for ProviderCompleter {
+    async fn complete(&self, request: &AiCompletionRequest) -> Result<String, String> {
+        ai::complete(request).await
+    }
+}
+
+/// The schema-in, answer-out core of [`ask`]: link tables, prompt, parse,
+/// prove read-only, and repair once. It touches no connection or storage, so
+/// the eval harness can drive it from a fixture database.
+pub async fn answer_question<C: Completer>(
+    completer: &C,
+    config: &AiConfig,
+    database_type: DatabaseType,
+    docs: Vec<TableDoc>,
+    remembered: &[verified::VerifiedQuery],
+    question: &str,
+) -> Result<AskAnswer, String> {
+    if docs.is_empty() {
+        return Err("No tables found in this database/schema, so there is nothing to ask about.".to_string());
+    }
+    let table_names: Vec<String> = docs.iter().map(|doc| doc.name.clone()).collect();
+    let index = SchemaIndex::new(docs);
     let link = index.link(question, LinkOptions { char_budget: SCHEMA_CHAR_BUDGET, ..Default::default() });
     let schema_text = index.render_link(&link, SCHEMA_CHAR_BUDGET);
 
-    // Verified queries are a bonus: if they cannot be loaded, ask without them.
-    let remembered = state.storage.load_verified_queries(&request.connection_id).await.unwrap_or_default();
-    let examples = verified::closest(question, &remembered, verified::MAX_EXAMPLES);
+    let examples = verified::closest(question, remembered, verified::MAX_EXAMPLES);
     let system_prompt =
         build_system_prompt(&format!("{database_type:?}"), &schema_text, &verified::render_examples(&examples));
     let mut messages = vec![user_message(question.to_string())];
@@ -162,14 +200,14 @@ pub async fn ask(state: &AppState, request: AskRequest) -> Result<AskAnswer, Str
 
     for attempt in 1..=MAX_ATTEMPTS {
         let completion = AiCompletionRequest {
-            config: request.config.clone(),
+            config: config.clone(),
             system_prompt: system_prompt.clone(),
             messages: messages.clone(),
             task_contract: None,
             max_tokens: Some(MAX_TOKENS),
             prompt_cache_key: None,
         };
-        let reply = ai::complete(&completion).await?;
+        let reply = completer.complete(&completion).await?;
 
         let problem = match parse_model_reply(&reply) {
             Ok(parsed) => match rejection_reason(&parsed.sql, database_type) {
@@ -223,6 +261,11 @@ mod tests {
         assert!(rejection_reason("SELECT id FROM users LIMIT 5", DatabaseType::Postgres).is_none());
         assert!(rejection_reason("DELETE FROM users", DatabaseType::Postgres).is_some());
         assert!(rejection_reason("SELECT 1; DROP TABLE users", DatabaseType::Postgres).is_some());
+        // Engines without the strict proof still accept plain reads and refuse writes.
+        assert!(rejection_reason("SELECT id FROM users LIMIT 5", DatabaseType::Sqlite).is_none());
+        assert!(rejection_reason("SELECT TOP 5 id FROM users", DatabaseType::SqlServer).is_none());
+        assert!(rejection_reason("DELETE FROM users", DatabaseType::Sqlite).is_some());
+        assert!(rejection_reason("INSERT INTO users VALUES (1)", DatabaseType::SqlServer).is_some());
     }
 
     #[test]
@@ -238,5 +281,61 @@ mod tests {
         assert!(prompt.contains("read-only Postgres"));
         assert!(prompt.contains("TABLE users (id)"));
         assert!(prompt.contains("Verified examples"));
+    }
+
+    struct Scripted(std::sync::Mutex<Vec<String>>);
+
+    impl Completer for Scripted {
+        async fn complete(&self, _request: &AiCompletionRequest) -> Result<String, String> {
+            let mut replies = self.0.lock().unwrap();
+            if replies.is_empty() {
+                return Err("no scripted reply left".to_string());
+            }
+            Ok(replies.remove(0))
+        }
+    }
+
+    fn scripted(replies: &[&str]) -> Scripted {
+        Scripted(std::sync::Mutex::new(replies.iter().map(|r| r.to_string()).collect()))
+    }
+
+    fn docs() -> Vec<TableDoc> {
+        vec![TableDoc {
+            name: "users".to_string(),
+            kind: "table".to_string(),
+            columns_loaded: true,
+            ..Default::default()
+        }]
+    }
+
+    fn config() -> AiConfig {
+        serde_json::from_value(serde_json::json!({"provider": "anthropic"})).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_good_first_reply_is_returned_after_one_attempt() {
+        let completer = scripted(&[r#"{"sql":"SELECT id FROM users LIMIT 5"}"#]);
+        let answer =
+            answer_question(&completer, &config(), DatabaseType::Postgres, docs(), &[], "list users").await.unwrap();
+        assert_eq!(answer.attempts, 1);
+        assert_eq!(answer.tables_used, vec!["users".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn an_unsafe_reply_is_repaired_once() {
+        let completer = scripted(&[r#"{"sql":"DELETE FROM users"}"#, r#"{"sql":"SELECT id FROM users"}"#]);
+        let answer =
+            answer_question(&completer, &config(), DatabaseType::Postgres, docs(), &[], "list users").await.unwrap();
+        assert_eq!(answer.attempts, 2);
+        assert_eq!(answer.sql, "SELECT id FROM users");
+    }
+
+    #[tokio::test]
+    async fn two_unsafe_replies_give_up() {
+        let completer = scripted(&[r#"{"sql":"DROP TABLE users"}"#, r#"{"sql":"DELETE FROM users"}"#]);
+        let error = answer_question(&completer, &config(), DatabaseType::Postgres, docs(), &[], "list users")
+            .await
+            .unwrap_err();
+        assert!(error.contains("Could not produce a safe query"));
     }
 }

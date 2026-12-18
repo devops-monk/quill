@@ -1,0 +1,88 @@
+{
+  "name": "shop",
+  "setup_sql": [
+    "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT NOT NULL, signup_date TEXT NOT NULL)",
+    "CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL, price REAL NOT NULL)",
+    "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), order_date TEXT NOT NULL, status TEXT NOT NULL)",
+    "CREATE TABLE order_items (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), product_id INTEGER NOT NULL REFERENCES products(id), quantity INTEGER NOT NULL)",
+    "INSERT INTO customers VALUES (1,'Ada','UK','2023-01-10'),(2,'Ben','US','2023-03-02'),(3,'Chloe','US','2023-06-18'),(4,'Dev','IN','2024-01-05'),(5,'Eve','UK','2024-02-20')",
+    "INSERT INTO products VALUES (1,'Laptop','electronics',1200.0),(2,'Phone','electronics',800.0),(3,'Desk','furniture',300.0),(4,'Chair','furniture',150.0),(5,'Pen','stationery',2.5)",
+    "INSERT INTO orders VALUES (1,1,'2024-01-15','shipped'),(2,1,'2024-02-01','shipped'),(3,2,'2024-02-10','cancelled'),(4,3,'2024-03-05','shipped'),(5,4,'2024-03-20','pending'),(6,2,'2024-04-01','shipped')",
+    "INSERT INTO order_items VALUES (1,1,1,1),(2,1,5,10),(3,2,3,1),(4,3,2,1),(5,4,4,2),(6,4,5,20),(7,5,2,1),(8,6,1,1),(9,6,4,1)"
+  ],
+  "cases": [
+    {
+      "id": "count-customers",
+      "question": "How many customers do we have?",
+      "gold_sql": "SELECT COUNT(*) FROM customers"
+    },
+    {
+      "id": "customers-by-country",
+      "question": "How many customers are there in each country?",
+      "gold_sql": "SELECT country, COUNT(*) FROM customers GROUP BY country"
+    },
+    {
+      "id": "us-customers",
+      "question": "List the names of customers from the US.",
+      "gold_sql": "SELECT name FROM customers WHERE country = 'US'"
+    },
+    {
+      "id": "expensive-products",
+      "question": "Which products cost more than 500?",
+      "gold_sql": "SELECT name FROM products WHERE price > 500"
+    },
+    {
+      "id": "avg-price-by-category",
+      "question": "What is the average product price per category?",
+      "gold_sql": "SELECT category, AVG(price) FROM products GROUP BY category"
+    },
+    {
+      "id": "cancelled-orders",
+      "question": "How many orders were cancelled?",
+      "gold_sql": "SELECT COUNT(*) FROM orders WHERE status = 'cancelled'"
+    },
+    {
+      "id": "orders-per-customer",
+      "question": "How many orders has each customer name placed? Include only customers with at least one order.",
+      "gold_sql": "SELECT c.name, COUNT(*) FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.id, c.name"
+    },
+    {
+      "id": "customers-without-orders",
+      "question": "Which customers have never placed an order?",
+      "gold_sql": "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)"
+    },
+    {
+      "id": "revenue-shipped",
+      "question": "What is the total revenue from shipped orders?",
+      "gold_sql": "SELECT SUM(oi.quantity * p.price) FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN products p ON p.id = oi.product_id WHERE o.status = 'shipped'"
+    },
+    {
+      "id": "top-product-by-units",
+      "question": "Which product has sold the most units? Return its name and the units sold.",
+      "gold_sql": "SELECT p.name, SUM(oi.quantity) AS units FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY p.id, p.name ORDER BY units DESC LIMIT 1",
+      "ordered": true
+    },
+    {
+      "id": "revenue-by-category",
+      "question": "Total revenue per product category, highest first.",
+      "gold_sql": "SELECT p.category, SUM(oi.quantity * p.price) AS revenue FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY p.category ORDER BY revenue DESC",
+      "ordered": true
+    },
+    {
+      "id": "us-customer-spend",
+      "question": "How much has each US customer spent across all non-cancelled orders? Return the name and total.",
+      "gold_sql": "SELECT c.name, SUM(oi.quantity * p.price) FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE c.country = 'US' AND o.status <> 'cancelled' GROUP BY c.id, c.name"
+    },
+    {
+      "id": "orders-in-march",
+      "question": "How many orders were placed in March 2024?",
+      "gold_sql": "SELECT COUNT(*) FROM orders WHERE order_date >= '2024-03-01' AND order_date < '2024-04-01'"
+    },
+    {
+      "id": "newest-customer",
+      "question": "Who signed up most recently? Return the name.",
+      "gold_sql": "SELECT name FROM customers ORDER BY signup_date DESC LIMIT 1",
+      "ordered": true
+    }
+  ]
+}
