@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck } from "@lucide/vue";
+import AskChart from "./AskChart.vue";
 import VerifiedQueriesList from "./VerifiedQueriesList.vue";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { aiAsk, aiSaveVerifiedQuery, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
@@ -8,6 +9,7 @@ import { useSettingsStore, normalizeAiConfig, getAiProviderPreset } from "@/stor
 import { isAiConfigModelCandidate } from "@/lib/ai/aiConfigCandidates";
 import { runtimeEffortFromPreference } from "@/lib/ai/aiEffortPreference";
 import { isTauriRuntime } from "@/lib/backend/tauriRuntime";
+import { suggestChart } from "@/lib/ask/autoChart";
 import { uuid } from "@/lib/common/utils";
 import type { QueryResult } from "@/types/database";
 
@@ -39,6 +41,7 @@ const running = ref(false);
 const result = ref<QueryResult | null>(null);
 const runError = ref("");
 const view = ref<"ask" | "verified">("ask");
+const resultTab = ref<"table" | "chart">("table");
 const verified = ref(false);
 const savingVerified = ref(false);
 
@@ -50,6 +53,7 @@ const activeConfig = computed(() => {
 });
 
 const canRun = computed(() => !!props.connectionId && sqlDraft.value.trim().length > 0 && !running.value);
+const chartSpec = computed(() => (result.value ? suggestChart(result.value) : null));
 const previewRows = computed(() => result.value?.rows.slice(0, MAX_PREVIEW_ROWS) ?? []);
 
 watch(
@@ -100,7 +104,9 @@ async function run() {
   running.value = true;
   runError.value = "";
   try {
+    result.value = null;
     result.value = await executeQuery(props.connectionId, props.database, sqlDraft.value, props.schema, undefined, { maxRows: MAX_PREVIEW_ROWS });
+    resultTab.value = suggestChart(result.value) ? "chart" : "table";
   } catch (e) {
     result.value = null;
     runError.value = e instanceof Error ? e.message : String(e);
@@ -236,7 +242,22 @@ function cell(value: string | number | boolean | null): string {
           <p v-if="runError" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{{ runError }}</p>
 
           <div v-if="result" class="overflow-hidden rounded-lg border border-border">
-            <div class="max-h-72 overflow-auto">
+            <div v-if="chartSpec" class="flex gap-1 border-b border-border bg-muted/40 p-1" role="tablist" aria-label="Result view">
+              <button
+                v-for="tab in ['table', 'chart'] as const"
+                :key="tab"
+                type="button"
+                role="tab"
+                :aria-selected="resultTab === tab"
+                class="rounded-md px-3 py-1 text-xs capitalize transition-colors"
+                :class="resultTab === tab ? 'bg-card font-medium shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                @click="resultTab = tab"
+              >
+                {{ tab }}
+              </button>
+            </div>
+            <div v-if="chartSpec && resultTab === 'chart'" class="p-3"><AskChart :spec="chartSpec" /></div>
+            <div v-else class="max-h-72 overflow-auto">
               <table class="w-full border-collapse text-xs">
                 <thead class="sticky top-0 bg-muted">
                   <tr>
