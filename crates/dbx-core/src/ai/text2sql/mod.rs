@@ -4,5 +4,6 @@
 //! from a live connection. The agent reaches both through the
 //! `search_schema` tool in `agent_tools`.
 
+pub mod ask;
 pub mod linker;
 pub mod schema_source;

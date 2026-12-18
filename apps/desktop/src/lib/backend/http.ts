@@ -95,6 +95,8 @@ import type { AiChatSelectionState, AiEffortCapability } from "@/types/ai";
 import type { SalesforceCurrentUser, SalesforceOAuthAuthorizeParams, SalesforceOAuthDevicePollResult, SalesforceOAuthDeviceStartResult, SalesforceOAuthRefreshResult, SalesforceOAuthToken } from "@/types/salesforce";
 import type {
   AgentDriverInfo,
+  AiAskAnswer,
+  AiAskRequest,
   AiCompletionRequest,
   AiStreamChunk,
   AiConversation,
@@ -2159,6 +2161,10 @@ export async function buildDataCompareSyncPlan(options: DataCompareSyncPlanOptio
 
 export async function aiComplete(request: AiCompletionRequest): Promise<string> {
   return post("/api/ai/complete", { request });
+}
+
+export async function aiAsk(request: AiAskRequest): Promise<AiAskAnswer> {
+  return post("/api/ai/ask", { request });
 }
 
 export async function aiStream(sessionId: string, request: AiCompletionRequest, onChunk: (chunk: AiStreamChunk) => void): Promise<void> {

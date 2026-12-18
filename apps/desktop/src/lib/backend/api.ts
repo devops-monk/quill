@@ -371,6 +371,7 @@ export const buildDataCompareSyncPlan = forward("buildDataCompareSyncPlan");
 
 // AI
 export const aiComplete = forward("aiComplete");
+export const aiAsk = forward("aiAsk");
 export const aiStream = forward("aiStream");
 export const aiAgentStream = forward("aiAgentStream");
 export const aiCancelStream = forward("aiCancelStream");
@@ -1027,6 +1028,8 @@ export type {
   SqlFileFailureLogTextPayload,
   AiMessage,
   AiToolCallRef,
+  AiAskAnswer,
+  AiAskRequest,
   AiCompletionRequest,
   AiTaskContract,
   AiStreamChunk,

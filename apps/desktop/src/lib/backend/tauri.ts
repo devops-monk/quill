@@ -665,6 +665,26 @@ export async function aiComplete(request: AiCompletionRequest): Promise<string> 
   return invoke("ai_complete", { request });
 }
 
+export interface AiAskRequest {
+  connectionId: string;
+  database?: string;
+  schema?: string;
+  question: string;
+  config: AiConfig;
+}
+
+export interface AiAskAnswer {
+  sql: string;
+  explanation: string;
+  assumptions: string[];
+  tablesUsed: string[];
+  attempts: number;
+}
+
+export async function aiAsk(request: AiAskRequest): Promise<AiAskAnswer> {
+  return invoke("ai_ask", { request });
+}
+
 export interface AiStreamChunk {
   session_id: string;
   delta: string;

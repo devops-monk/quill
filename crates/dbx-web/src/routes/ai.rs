@@ -290,6 +290,29 @@ pub async fn ai_complete(
 }
 
 // ---------------------------------------------------------------------------
+// AI ask (question -> verified read-only SQL)
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct AiAskRequest {
+    pub request: dbx_core::ai::text2sql::ask::AskRequest,
+}
+
+pub async fn ai_ask(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<AiAskRequest>,
+) -> Result<Json<dbx_core::ai::text2sql::ask::AskAnswer>, AppError> {
+    reject_web_unsupported_ai_provider(&body.request.config)?;
+    let mut request = body.request;
+    dbx_core::ai::merge_global_max_retries(
+        &mut request.config,
+        state.app.storage.load_max_retries().await.unwrap_or(dbx_core::ai::DEFAULT_MAX_RETRIES),
+    );
+    let answer = dbx_core::ai::text2sql::ask::ask(&state.app, request).await.map_err(AppError::from)?;
+    Ok(Json(answer))
+}
+
+// ---------------------------------------------------------------------------
 // AI test connection
 // ---------------------------------------------------------------------------
 

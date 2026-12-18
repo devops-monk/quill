@@ -96,6 +96,19 @@ pub async fn ai_complete(state: State<'_, Arc<AppState>>, request: AiCompletionR
 }
 
 #[tauri::command]
+pub async fn ai_ask(
+    state: State<'_, Arc<AppState>>,
+    request: dbx_core::ai::text2sql::ask::AskRequest,
+) -> Result<dbx_core::ai::text2sql::ask::AskAnswer, String> {
+    let mut request = request;
+    merge_global_max_retries(
+        &mut request.config,
+        state.storage.load_max_retries().await.unwrap_or(dbx_core::ai::DEFAULT_MAX_RETRIES),
+    );
+    dbx_core::ai::text2sql::ask::ask(&state, request).await
+}
+
+#[tauri::command]
 pub async fn ai_stream(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
