@@ -10,6 +10,9 @@ export const DRIVER_CATEGORIES = [
   { key: "registry_config", order: 9, titleKey: "connection.databaseCategoryRegistryConfig" },
 ] as const;
 
+/** Categories hidden from the Driver Manager (Quill does not ship China-market drivers in the UI). */
+export const HIDDEN_DRIVER_CATEGORIES: ReadonlySet<string> = new Set(["domestic"]);
+
 export type DriverCategoryKey = (typeof DRIVER_CATEGORIES)[number]["key"];
 
 const VALID_CATEGORY_KEYS: ReadonlySet<string> = new Set(DRIVER_CATEGORIES.map((cat) => cat.key));

@@ -79,7 +79,7 @@ describe("custom editor theme backgrounds", () => {
       gutterBackground: "#0b0c10",
     });
     expect(resolveCustomThemeBackgrounds({ gutterBackground: "#0b0c10" }, false)).toEqual({
-      background: "#fafafa",
+      background: "#ffffff",
       gutterBackground: "#0b0c10",
     });
   });
@@ -100,12 +100,12 @@ describe("custom editor theme backgrounds", () => {
 
   it("keeps the existing custom defaults when background is omitted", () => {
     expect(resolveCustomThemeBackgrounds(undefined, true)).toEqual({
-      background: "#1e1e2e",
-      gutterBackground: "#181825",
+      background: "#1c1c1e",
+      gutterBackground: "#1c1c1e",
     });
     expect(resolveCustomThemeBackgrounds(undefined, false)).toEqual({
-      background: "#fafafa",
-      gutterBackground: "#181825",
+      background: "#ffffff",
+      gutterBackground: "#1c1c1e",
     });
   });
 

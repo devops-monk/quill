@@ -39,7 +39,7 @@ import { driverStoreFocusElementKey, driverStoreFocusRowIsRenderable, shouldAppl
 import { isOfflineDriverPackage, webDriverImportAccept } from "@/lib/driverStore/driverImportSelection";
 import { translateBackendError } from "@/i18n/backend-errors";
 import { runAgentOfflineExportAction } from "@/lib/driverStore/agentOfflineExportFlow";
-import { DRIVER_CATEGORIES, getCategoryForAgentDriver, assertAgentDriverCategoriesComplete } from "@/lib/connection/driver-category-definitions";
+import { DRIVER_CATEGORIES, HIDDEN_DRIVER_CATEGORIES, getCategoryForAgentDriver, assertAgentDriverCategoriesComplete } from "@/lib/connection/driver-category-definitions";
 import { hasAnyUpdatableDriverMatching, countInstalledDrivers, countAvailableDrivers, partitionDriversByInstallStatus, upgradeAllDriverTypes, upgradeAllMatchesFullUpdateSet, type DriverInstallStatusFilter } from "@/lib/connection/driverListFilter";
 import { COMPONENT_DRIVER_UPDATES_CHANGED_EVENT, notifyComponentUpdatesChanged } from "@/lib/updates/componentUpdateEvents";
 import { updateBlockerLabels } from "@/lib/updates/componentUpdateOrchestration";
@@ -960,7 +960,7 @@ type JdbcDriverListItem =
 
 // Resolved category list with i18n
 const driverCategories = computed(() =>
-  DRIVER_CATEGORIES.map((cat) => ({
+  DRIVER_CATEGORIES.filter((cat) => !HIDDEN_DRIVER_CATEGORIES.has(cat.key)).map((cat) => ({
     key: cat.key,
     title: t(cat.titleKey),
   })),
@@ -992,7 +992,7 @@ const driverStatusFilterOptions = computed(() => [
 const partitionedDrivers = computed(() => partitionDriversByInstallStatus(builtinDriverRows.value, driverStatusFilter.value));
 
 // Search only stable drivers — updatable drivers already appear in the global update section.
-const stableBuiltinDrivers = computed(() => partitionedDrivers.value.stable);
+const stableBuiltinDrivers = computed(() => partitionedDrivers.value.stable.filter((driver) => !HIDDEN_DRIVER_CATEGORIES.has(getCategoryForAgentDriver(driver.db_type))));
 
 // Filter stable drivers through search (or pass all through if no search)
 const searchedDrivers = computed(() => {

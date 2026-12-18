@@ -68,40 +68,40 @@ const SUPPORTS_OKLCH = typeof CSS !== "undefined" && typeof CSS.supports === "fu
 // 在这里修改你喜欢的颜色！
 
 const customThemeColors = {
-  lineNumber: "#6c7086", // 行号颜色
-  lineNumberActive: "#cdd6f4", // 当前行号颜色
-  selection: "#313244", // 选中文本背景
-  cursor: "#f5e0dc", // 光标颜色
+  lineNumber: "#6e6e73", // 行号颜色
+  lineNumberActive: "#f5f5f7", // 当前行号颜色
+  selection: "#0a3a6e", // 选中文本背景
+  cursor: "#0a84ff", // 光标颜色
 
   // 语法高亮颜色
-  keyword: "#cba6f7", // 关键字 (SELECT, FROM, WHERE 等)
-  string: "#a6e3a1", // 字符串
-  number: "#fab387", // 数字
-  comment: "#6c7086", // 注释
-  type: "#89b4fa", // 类型 (INTEGER, TEXT 等)
-  variable: "#f38ba8", // 变量
-  function: "#89dceb", // 函数
-  operator: "#89b4fa", // 运算符
+  keyword: "#ff7ab2", // 关键字 (SELECT, FROM, WHERE 等)
+  string: "#ff8170", // 字符串
+  number: "#d9c97c", // 数字
+  comment: "#7f8c98", // 注释
+  type: "#5dd8ff", // 类型 (INTEGER, TEXT 等)
+  variable: "#78c2b3", // 变量
+  function: "#b281eb", // 函数
+  operator: "#ebebf0", // 运算符
   punctuation: "#9399b2", // 标点符号
-  property: "#f9e2af", // 属性/字段名
+  property: "#4eb0cc", // 属性/字段名
   tag: "#cba6f7", // XML/HTML 标签
   attribute: "#fab387", // 属性名
   className: "#f9e2af", // 类名
 
   // UI 元素
-  gutterBackground: "#181825", // 侧边栏背景
-  activeLine: "#313244", // 当前行高亮
-  matchingBracket: "#45475a", // 匹配括号背景
+  gutterBackground: "#1c1c1e", // 侧边栏背景
+  activeLine: "#2c2c2e", // 当前行高亮
+  matchingBracket: "#3a3a3c", // 匹配括号背景
 
   // 特殊
-  builtin: "#89dceb", // 内置函数
+  builtin: "#b281eb", // 内置函数
   meta: "#cdd6f4", // 元信息
   invalid: "#f38ba8", // 无效字符
 };
 
 export function resolveCustomThemeBackgrounds(colors?: Pick<CustomThemeColors, "background" | "gutterBackground">, isDark: boolean = true): { background: string; gutterBackground: string } {
   return {
-    background: colors?.background ?? (isDark ? "#1e1e2e" : "#fafafa"),
+    background: colors?.background ?? (isDark ? "#1c1c1e" : "#ffffff"),
     gutterBackground: colors?.gutterBackground ?? colors?.background ?? customThemeColors.gutterBackground,
   };
 }
@@ -110,7 +110,7 @@ export function resolveCustomThemeBackgrounds(colors?: Pick<CustomThemeColors, "
 function createCustomTheme(EditorView: typeof import("@codemirror/view").EditorView, colors?: CustomThemeColors, isDark: boolean = true): Extension {
   // 根据系统主题设置默认背景色和前景色
   const backgrounds = resolveCustomThemeBackgrounds(colors, isDark);
-  const defaultColors = { background: backgrounds.background, foreground: isDark ? "#cdd6f4" : "#242424" };
+  const defaultColors = { background: backgrounds.background, foreground: isDark ? "#f5f5f7" : "#1d1d1f" };
 
   const c = { ...defaultColors, ...customThemeColors, ...colors, gutterBackground: backgrounds.gutterBackground };
 

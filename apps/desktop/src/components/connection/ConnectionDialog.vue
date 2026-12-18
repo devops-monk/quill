@@ -128,6 +128,7 @@ import { savedMysqlTlsFormFields, supportsMysqlTlsOptions as mysqlTlsOptionsSupp
 import { copyDialogPasswordFieldValue, preventDialogDocumentSelectAll } from "@/lib/connection/dialogTextSelection";
 import { postgresLegacyTlsEnabled, postgresTlsModeForForm, setPostgresLegacyTlsEnabled } from "@/lib/connection/postgresTlsMode";
 import { buildMqKafkaConnectionExtra, mqKafkaConnectionTarget, resolveMqKafkaConnectionSource, type MqKafkaConnectionSource } from "@/lib/connection/mqKafkaConnection";
+import { HIDDEN_DRIVER_CATEGORIES } from "@/lib/connection/driver-category-definitions";
 import { assertCompleteDatabaseCategories, databaseSelectionForCategory } from "@/lib/connection/databaseCategoryOptions";
 import { loadConnectionPickerView, saveConnectionPickerView, type DbPickerView } from "@/lib/connection/connectionPickerViewPreference";
 import { buildRocketMqConfig, hydrateRocketMqConfig, isRocketMqConfigValid, rocketMqConnectionTarget } from "@/lib/connection/rocketmqConfig";
@@ -3798,7 +3799,7 @@ const dbCategories = computed<DbCategory[]>(() => {
   if (pluginOptions.length) {
     categories.push({ key: "plugins", title: t("connection.databaseCategoryPlugins"), options: pluginOptions });
   }
-  return categories;
+  return categories.filter((category) => !HIDDEN_DRIVER_CATEGORIES.has(category.key));
 });
 
 function matchesDbOption(option: DbOption, keyword: string, categoryTitle = "") {
