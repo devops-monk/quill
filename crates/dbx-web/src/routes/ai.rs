@@ -431,6 +431,45 @@ pub async fn ai_reorder_dashboard_tiles(
 }
 
 // ---------------------------------------------------------------------------
+// Schema index status (what Ask has cached about a connection)
+// ---------------------------------------------------------------------------
+
+use dbx_core::ai::text2sql::schema_source::SchemaIndexStatus;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaIndexStatusRequest {
+    pub connection_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReindexSchemaRequest {
+    pub connection_id: String,
+    #[serde(default)]
+    pub database: String,
+    #[serde(default)]
+    pub schema: String,
+}
+
+pub async fn ai_schema_index_status(
+    Json(body): Json<SchemaIndexStatusRequest>,
+) -> Result<Json<Vec<SchemaIndexStatus>>, AppError> {
+    Ok(Json(dbx_core::ai::text2sql::schema_source::status(&body.connection_id)))
+}
+
+pub async fn ai_reindex_schema(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<ReindexSchemaRequest>,
+) -> Result<Json<SchemaIndexStatus>, AppError> {
+    let status =
+        dbx_core::ai::text2sql::schema_source::reindex(&state.app, &body.connection_id, &body.database, &body.schema)
+            .await
+            .map_err(AppError::from)?;
+    Ok(Json(status))
+}
+
+// ---------------------------------------------------------------------------
 // AI test connection
 // ---------------------------------------------------------------------------
 

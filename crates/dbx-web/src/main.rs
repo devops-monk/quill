@@ -1368,6 +1368,8 @@ async fn serve() -> Result<(), String> {
         .route("/ai/verified/save", post(routes::ai::ai_save_verified_query))
         .route("/ai/verified/list", post(routes::ai::ai_list_verified_queries))
         .route("/ai/verified/delete", post(routes::ai::ai_delete_verified_query))
+        .route("/ai/schema-index/status", post(routes::ai::ai_schema_index_status))
+        .route("/ai/schema-index/reindex", post(routes::ai::ai_reindex_schema))
         .route("/ai/dashboard/pin", post(routes::ai::ai_pin_dashboard_tile))
         .route("/ai/dashboard/list", post(routes::ai::ai_list_dashboard_tiles))
         .route("/ai/dashboard/rename", post(routes::ai::ai_rename_dashboard_tile))

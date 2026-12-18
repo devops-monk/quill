@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck, LayoutDashboard, Pin } from "@lucide/vue";
+import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck, LayoutDashboard, Pin, Database } from "@lucide/vue";
 import AskChart from "./AskChart.vue";
+import SchemaIndexView from "./SchemaIndexView.vue";
 import DashboardView from "./DashboardView.vue";
 import VerifiedQueriesList from "./VerifiedQueriesList.vue";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -41,7 +42,7 @@ const error = ref("");
 const running = ref(false);
 const result = ref<QueryResult | null>(null);
 const runError = ref("");
-const view = ref<"ask" | "verified" | "dashboard">("ask");
+const view = ref<"ask" | "verified" | "dashboard" | "index">("ask");
 const resultTab = ref<"table" | "chart">("table");
 const verified = ref(false);
 const savingVerified = ref(false);
@@ -305,9 +306,11 @@ function cell(value: string | number | boolean | null): string {
       </template>
       <div v-else class="flex items-center gap-2 px-5 pt-5 pb-3">
         <LayoutDashboard v-if="view === 'dashboard'" class="h-5 w-5 text-primary" />
+        <Database v-else-if="view === 'index'" class="h-5 w-5 text-primary" />
         <BadgeCheck v-else class="h-5 w-5 text-primary" />
-        <h2 class="text-lg font-semibold tracking-tight">{{ view === "dashboard" ? "Dashboard" : "Verified queries" }}</h2>
+        <h2 class="text-lg font-semibold tracking-tight">{{ view === "dashboard" ? "Dashboard" : view === "index" ? "Schema index" : "Verified queries" }}</h2>
       </div>
+      <SchemaIndexView v-if="view === 'index'" :connection-id="connectionId" :database="database" :schema="schema" />
       <DashboardView v-if="view === 'dashboard'" :connection-id="connectionId" @open-in-editor="openTileInEditor" />
       <VerifiedQueriesList v-if="view === 'verified'" :connection-id="connectionId" @open-in-editor="openSqlInEditor" @ask-again="askAgain" />
 
@@ -318,6 +321,7 @@ function cell(value: string | number | boolean | null): string {
           <template v-else>
             <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'dashboard'">Dashboard</button>
             <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'verified'">Verified queries</button>
+            <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'index'">Schema index</button>
           </template>
         </span>
         <span class="flex items-center gap-1.5"><kbd class="rounded bg-muted px-1.5 py-0.5 font-sans">Esc</kbd> close <CornerDownLeft class="ml-2 h-3 w-3" /> ask</span>

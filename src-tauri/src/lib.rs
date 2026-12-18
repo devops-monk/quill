@@ -2145,6 +2145,8 @@ pub fn run() {
             commands::ai::ai_rename_dashboard_tile,
             commands::ai::ai_delete_dashboard_tile,
             commands::ai::ai_reorder_dashboard_tiles,
+            commands::ai::ai_schema_index_status,
+            commands::ai::ai_reindex_schema,
             commands::ai::ai_stream,
             commands::ai::ai_agent_stream,
             commands::ai::ai_cancel_stream,

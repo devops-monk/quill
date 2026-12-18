@@ -372,6 +372,8 @@ export const buildDataCompareSyncPlan = forward("buildDataCompareSyncPlan");
 // AI
 export const aiComplete = forward("aiComplete");
 export const aiAsk = forward("aiAsk");
+export const aiSchemaIndexStatus = forward("aiSchemaIndexStatus");
+export const aiReindexSchema = forward("aiReindexSchema");
 export const aiPinDashboardTile = forward("aiPinDashboardTile");
 export const aiListDashboardTiles = forward("aiListDashboardTiles");
 export const aiRenameDashboardTile = forward("aiRenameDashboardTile");
@@ -1040,6 +1042,7 @@ export type {
   AiAskRequest,
   VerifiedQuery,
   DashboardTile,
+  SchemaIndexStatus,
   AiCompletionRequest,
   AiTaskContract,
   AiStreamChunk,

@@ -99,6 +99,7 @@ import type {
   AiAskRequest,
   VerifiedQuery,
   DashboardTile,
+  SchemaIndexStatus,
   AiCompletionRequest,
   AiStreamChunk,
   AiConversation,
@@ -2163,6 +2164,14 @@ export async function buildDataCompareSyncPlan(options: DataCompareSyncPlanOptio
 
 export async function aiComplete(request: AiCompletionRequest): Promise<string> {
   return post("/api/ai/complete", { request });
+}
+
+export async function aiSchemaIndexStatus(connectionId: string): Promise<SchemaIndexStatus[]> {
+  return post("/api/ai/schema-index/status", { connectionId });
+}
+
+export async function aiReindexSchema(connectionId: string, database: string, schema: string): Promise<SchemaIndexStatus> {
+  return post("/api/ai/schema-index/reindex", { connectionId, database, schema });
 }
 
 export async function aiPinDashboardTile(tile: DashboardTile): Promise<DashboardTile> {

@@ -704,6 +704,23 @@ export interface DashboardTile {
   createdAt: string;
 }
 
+export interface SchemaIndexStatus {
+  database: string;
+  schema: string;
+  totalTables: number;
+  detailedTables: number;
+  ageSecs: number;
+  expiresInSecs: number;
+}
+
+export async function aiSchemaIndexStatus(connectionId: string): Promise<SchemaIndexStatus[]> {
+  return invoke("ai_schema_index_status", { connectionId });
+}
+
+export async function aiReindexSchema(connectionId: string, database: string, schema: string): Promise<SchemaIndexStatus> {
+  return invoke("ai_reindex_schema", { connectionId, database, schema });
+}
+
 export async function aiPinDashboardTile(tile: DashboardTile): Promise<DashboardTile> {
   return invoke("ai_pin_dashboard_tile", { tile });
 }

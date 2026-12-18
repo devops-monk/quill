@@ -169,6 +169,23 @@ pub async fn ai_reorder_dashboard_tiles(
 }
 
 #[tauri::command]
+pub async fn ai_schema_index_status(
+    connection_id: String,
+) -> Result<Vec<dbx_core::ai::text2sql::schema_source::SchemaIndexStatus>, String> {
+    Ok(dbx_core::ai::text2sql::schema_source::status(&connection_id))
+}
+
+#[tauri::command]
+pub async fn ai_reindex_schema(
+    state: State<'_, Arc<AppState>>,
+    connection_id: String,
+    database: String,
+    schema: String,
+) -> Result<dbx_core::ai::text2sql::schema_source::SchemaIndexStatus, String> {
+    dbx_core::ai::text2sql::schema_source::reindex(&state, &connection_id, &database, &schema).await
+}
+
+#[tauri::command]
 pub async fn ai_stream(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
