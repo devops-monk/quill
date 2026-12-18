@@ -2180,17 +2180,11 @@ const askBarContextLabel = computed(() => {
   return id ? connectionStore.getConfig(id)?.name : undefined;
 });
 
-function submitAskBar(question: string) {
-  const tabId = activeTab.value?.id;
-  openRightSidebarPanel("ai");
-  invokeWhenAiReady((handle) =>
-    handle.openExternalContext({
-      target: editorAiTarget(tabId),
-      action: "generate",
-      instruction: question,
-      unresolvedKey: "ai.externalTargetUnavailable",
-    }),
-  );
+const askBarTarget = computed(() => (showAskBar.value ? editorAiTarget(activeTab.value?.id) : null));
+
+function openAskResultInEditor(sql: string) {
+  const target = askBarTarget.value;
+  queryStore.createTab(target?.connectionId ?? "", target?.database ?? "", undefined, "query", target?.schema, sql, undefined, { forceNew: true });
 }
 
 function handleAskBarShortcut(e: KeyboardEvent) {
@@ -5802,7 +5796,7 @@ onUnmounted(() => {
           <PluginShortcutBar v-if="!isDetachedWindowContext && !isZenMode && settingsStore.editorSettings.pluginShortcuts.enabled && settingsStore.editorSettings.pluginShortcuts.position.startsWith('right-')" :position="settingsStore.editorSettings.pluginShortcuts.position" />
         </div>
 
-        <AskBar v-model:open="showAskBar" :context-label="askBarContextLabel" @submit="submitAskBar" />
+        <AskBar v-model:open="showAskBar" :connection-id="askBarTarget?.connectionId ?? ''" :database="askBarTarget?.database ?? ''" :schema="askBarTarget?.schema" :context-label="askBarContextLabel" @open-in-editor="openAskResultInEditor" />
         <AppDialogs
           :show-connection-dialog="showConnectionDialog"
           :connection-prefill="connectionDialogPrefill"
