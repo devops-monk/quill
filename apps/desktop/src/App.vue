@@ -19,6 +19,7 @@ import AppSidebar from "@/components/layout/AppSidebar.vue";
 import SqlEditorWorkspace from "@/components/layout/SqlEditorWorkspace.vue";
 import { EDITOR_TOOLBAR_ACTIONS } from "@/components/layout/editorToolbarActions";
 import AppDialogs from "@/components/layout/AppDialogs.vue";
+import AskBar from "@/components/ask/AskBar.vue";
 import McpSqlApprovalDialog from "@/components/mcp/McpSqlApprovalDialog.vue";
 import DetachedTabHeader from "@/components/layout/DetachedTabHeader.vue";
 import WelcomeScreen from "@/components/layout/WelcomeScreen.vue";
@@ -2171,6 +2172,34 @@ async function addToAi(nodesInput: TreeNode | TreeNode[]) {
   } catch (e: any) {
     toast(t("connection.connectFailed", { message: translateBackendError(t, e) }), 5000);
   }
+}
+
+const showAskBar = ref(false);
+const askBarContextLabel = computed(() => {
+  const id = activeTab.value?.connectionId;
+  return id ? connectionStore.getConfig(id)?.name : undefined;
+});
+
+function submitAskBar(question: string) {
+  const tabId = activeTab.value?.id;
+  openRightSidebarPanel("ai");
+  invokeWhenAiReady((handle) =>
+    handle.openExternalContext({
+      target: editorAiTarget(tabId),
+      action: "generate",
+      instruction: question,
+      unresolvedKey: "ai.externalTargetUnavailable",
+    }),
+  );
+}
+
+function handleAskBarShortcut(e: KeyboardEvent) {
+  if (isDetachedWindowContext) return;
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "k") return;
+  if (e.target instanceof Element && e.target.closest('[role="alertdialog"]')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showAskBar.value = !showAskBar.value;
 }
 
 function openAiPanel() {
@@ -5194,6 +5223,7 @@ onMounted(async () => {
   window.addEventListener("keydown", handleGlobalSearchKeydownCapture, true);
   window.addEventListener("keydown", handleTabSwitcherKeydownCapture, true);
   window.addEventListener("keydown", handleAuxiliarySearchKeydownCapture, true);
+  window.addEventListener("keydown", handleAskBarShortcut, true);
   window.addEventListener("keydown", handleKeydown);
   window.addEventListener(DBX_VIM_ACTION_EVENT, handleVimDbxAppAction);
   window.addEventListener("keyup", handleKeyup, true);
@@ -5283,6 +5313,7 @@ onUnmounted(() => {
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer);
   }
+  window.removeEventListener("keydown", handleAskBarShortcut, true);
   window.removeEventListener("keydown", handleNativeSelectAll, true);
   modifierDoubleTapSearch.reset();
   window.removeEventListener("pointerdown", modifierDoubleTapSearch.cancel, true);
@@ -5771,6 +5802,7 @@ onUnmounted(() => {
           <PluginShortcutBar v-if="!isDetachedWindowContext && !isZenMode && settingsStore.editorSettings.pluginShortcuts.enabled && settingsStore.editorSettings.pluginShortcuts.position.startsWith('right-')" :position="settingsStore.editorSettings.pluginShortcuts.position" />
         </div>
 
+        <AskBar v-model:open="showAskBar" :context-label="askBarContextLabel" @submit="submitAskBar" />
         <AppDialogs
           :show-connection-dialog="showConnectionDialog"
           :connection-prefill="connectionDialogPrefill"
