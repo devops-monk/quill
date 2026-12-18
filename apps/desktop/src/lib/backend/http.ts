@@ -98,6 +98,7 @@ import type {
   AiAskAnswer,
   AiAskRequest,
   VerifiedQuery,
+  DashboardTile,
   AiCompletionRequest,
   AiStreamChunk,
   AiConversation,
@@ -2162,6 +2163,26 @@ export async function buildDataCompareSyncPlan(options: DataCompareSyncPlanOptio
 
 export async function aiComplete(request: AiCompletionRequest): Promise<string> {
   return post("/api/ai/complete", { request });
+}
+
+export async function aiPinDashboardTile(tile: DashboardTile): Promise<DashboardTile> {
+  return post("/api/ai/dashboard/pin", { tile });
+}
+
+export async function aiListDashboardTiles(connectionId: string): Promise<DashboardTile[]> {
+  return post("/api/ai/dashboard/list", { connectionId });
+}
+
+export async function aiRenameDashboardTile(id: string, title: string): Promise<void> {
+  return post("/api/ai/dashboard/rename", { id, title });
+}
+
+export async function aiDeleteDashboardTile(id: string): Promise<void> {
+  return post("/api/ai/dashboard/delete", { id });
+}
+
+export async function aiReorderDashboardTiles(connectionId: string, orderedIds: string[]): Promise<void> {
+  return post("/api/ai/dashboard/reorder", { connectionId, orderedIds });
 }
 
 export async function aiSaveVerifiedQuery(query: VerifiedQuery): Promise<VerifiedQuery> {

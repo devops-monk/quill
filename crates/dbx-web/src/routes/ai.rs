@@ -357,6 +357,80 @@ pub async fn ai_delete_verified_query(
 }
 
 // ---------------------------------------------------------------------------
+// Dashboards (pinned Ask answers)
+// ---------------------------------------------------------------------------
+
+use dbx_core::ai::text2sql::dashboard::DashboardTile;
+
+#[derive(Deserialize)]
+pub struct PinDashboardTileRequest {
+    pub tile: DashboardTile,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListDashboardTilesRequest {
+    pub connection_id: String,
+}
+
+#[derive(Deserialize)]
+pub struct RenameDashboardTileRequest {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Deserialize)]
+pub struct DeleteDashboardTileRequest {
+    pub id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReorderDashboardTilesRequest {
+    pub connection_id: String,
+    pub ordered_ids: Vec<String>,
+}
+
+pub async fn ai_pin_dashboard_tile(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<PinDashboardTileRequest>,
+) -> Result<Json<DashboardTile>, AppError> {
+    let tile = dbx_core::ai::text2sql::dashboard::pin(&state.app, body.tile).await.map_err(AppError::from)?;
+    Ok(Json(tile))
+}
+
+pub async fn ai_list_dashboard_tiles(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<ListDashboardTilesRequest>,
+) -> Result<Json<Vec<DashboardTile>>, AppError> {
+    Ok(Json(state.app.storage.load_dashboard_tiles(&body.connection_id).await.map_err(AppError::from)?))
+}
+
+pub async fn ai_rename_dashboard_tile(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<RenameDashboardTileRequest>,
+) -> Result<Json<()>, AppError> {
+    state.app.storage.rename_dashboard_tile(&body.id, &body.title).await.map_err(AppError::from)?;
+    Ok(Json(()))
+}
+
+pub async fn ai_delete_dashboard_tile(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<DeleteDashboardTileRequest>,
+) -> Result<Json<()>, AppError> {
+    state.app.storage.delete_dashboard_tile(&body.id).await.map_err(AppError::from)?;
+    Ok(Json(()))
+}
+
+pub async fn ai_reorder_dashboard_tiles(
+    State(state): State<Arc<WebState>>,
+    Json(body): Json<ReorderDashboardTilesRequest>,
+) -> Result<Json<()>, AppError> {
+    state.app.storage.reorder_dashboard_tiles(&body.connection_id, body.ordered_ids).await.map_err(AppError::from)?;
+    Ok(Json(()))
+}
+
+// ---------------------------------------------------------------------------
 // AI test connection
 // ---------------------------------------------------------------------------
 

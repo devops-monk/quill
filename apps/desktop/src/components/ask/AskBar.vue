@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck } from "@lucide/vue";
+import { Sparkles, CornerDownLeft, Play, Copy, SquareTerminal, Loader2, RotateCcw, BadgeCheck, LayoutDashboard, Pin } from "@lucide/vue";
 import AskChart from "./AskChart.vue";
+import DashboardView from "./DashboardView.vue";
 import VerifiedQueriesList from "./VerifiedQueriesList.vue";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { aiAsk, aiSaveVerifiedQuery, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
+import { aiAsk, aiPinDashboardTile, aiSaveVerifiedQuery, executeQuery, type AiAskAnswer } from "@/lib/backend/api";
 import { useSettingsStore, normalizeAiConfig, getAiProviderPreset } from "@/stores/settingsStore";
 import { isAiConfigModelCandidate } from "@/lib/ai/aiConfigCandidates";
 import { runtimeEffortFromPreference } from "@/lib/ai/aiEffortPreference";
@@ -24,7 +25,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "update:open", value: boolean): void;
-  (e: "open-in-editor", sql: string): void;
+  (e: "open-in-editor", sql: string, target?: { database: string; schema?: string }): void;
 }>();
 
 const MAX_PREVIEW_ROWS = 200;
@@ -40,10 +41,12 @@ const error = ref("");
 const running = ref(false);
 const result = ref<QueryResult | null>(null);
 const runError = ref("");
-const view = ref<"ask" | "verified">("ask");
+const view = ref<"ask" | "verified" | "dashboard">("ask");
 const resultTab = ref<"table" | "chart">("table");
 const verified = ref(false);
 const savingVerified = ref(false);
+const pinned = ref(false);
+const pinning = ref(false);
 
 const activeConfig = computed(() => {
   if (!settings.activeModel) return null;
@@ -91,6 +94,7 @@ async function ask(text = question.value) {
     const response = await aiAsk({ connectionId: props.connectionId, database: props.database, schema: props.schema, question: value, config: activeConfig.value });
     answer.value = response;
     verified.value = false;
+    pinned.value = false;
     sqlDraft.value = response.sql;
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -127,6 +131,25 @@ async function saveVerified() {
   } finally {
     savingVerified.value = false;
   }
+}
+
+async function pin() {
+  if (pinned.value || pinning.value || !answer.value) return;
+  pinning.value = true;
+  runError.value = "";
+  try {
+    await aiPinDashboardTile({ id: uuid(), connectionId: props.connectionId, database: props.database, schema: props.schema ?? "", title: question.value.trim(), question: question.value.trim(), sql: sqlDraft.value.trim(), position: 0, createdAt: "" });
+    pinned.value = true;
+  } catch (e) {
+    runError.value = e instanceof Error ? e.message : String(e);
+  } finally {
+    pinning.value = false;
+  }
+}
+
+function openTileInEditor(payload: { sql: string; database: string; schema?: string }) {
+  emit("open-in-editor", payload.sql, { database: payload.database, schema: payload.schema });
+  emit("update:open", false);
 }
 
 function askAgain(text: string) {
@@ -180,7 +203,7 @@ function cell(value: string | number | boolean | null): string {
 
 <template>
   <Dialog :open="open" @update:open="emit('update:open', $event)">
-    <DialogContent class="quill-ask-bar max-h-[85vh] gap-0 p-0" :class="answer ? 'max-w-4xl' : 'max-w-2xl'" :show-close-button="false">
+    <DialogContent class="quill-ask-bar max-h-[85vh] gap-0 p-0" :class="view === 'dashboard' ? 'max-w-6xl' : answer ? 'max-w-4xl' : 'max-w-2xl'" :show-close-button="false">
       <DialogTitle class="sr-only">Ask your data</DialogTitle>
 
       <template v-if="view === 'ask'">
@@ -233,6 +256,11 @@ function cell(value: string | number | boolean | null): string {
               <BadgeCheck v-else class="h-3.5 w-3.5" />
               {{ verified ? "Saved as verified" : "Save as verified" }}
             </button>
+            <button type="button" :disabled="pinned || pinning || !canRun" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm transition-colors disabled:opacity-100" :class="pinned ? 'bg-success-bg text-success' : 'bg-muted hover:bg-accent disabled:opacity-50'" @click="pin">
+              <Loader2 v-if="pinning" class="h-3.5 w-3.5 animate-spin" />
+              <Pin v-else class="h-3.5 w-3.5" />
+              {{ pinned ? "Pinned" : "Pin to dashboard" }}
+            </button>
             <button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-muted px-3 text-sm transition-colors hover:bg-accent" @click="copySql"><Copy class="h-3.5 w-3.5" />Copy</button>
             <button type="button" class="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted" @click="backToQuestion"><RotateCcw class="h-3.5 w-3.5" />New question</button>
           </div>
@@ -276,15 +304,21 @@ function cell(value: string | number | boolean | null): string {
         </div>
       </template>
       <div v-else class="flex items-center gap-2 px-5 pt-5 pb-3">
-        <BadgeCheck class="h-5 w-5 text-primary" />
-        <h2 class="text-lg font-semibold tracking-tight">Verified queries</h2>
+        <LayoutDashboard v-if="view === 'dashboard'" class="h-5 w-5 text-primary" />
+        <BadgeCheck v-else class="h-5 w-5 text-primary" />
+        <h2 class="text-lg font-semibold tracking-tight">{{ view === "dashboard" ? "Dashboard" : "Verified queries" }}</h2>
       </div>
+      <DashboardView v-if="view === 'dashboard'" :connection-id="connectionId" @open-in-editor="openTileInEditor" />
       <VerifiedQueriesList v-if="view === 'verified'" :connection-id="connectionId" @open-in-editor="openSqlInEditor" @ask-again="askAgain" />
 
       <div class="flex items-center justify-between border-t border-border/60 px-5 py-2.5 text-xs text-muted-foreground">
         <span class="flex min-w-0 items-center gap-3">
           <span class="truncate">{{ contextLabel ? `Asking ${contextLabel}` : "No connection selected" }}</span>
-          <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = view === 'ask' ? 'verified' : 'ask'">{{ view === "ask" ? "Verified queries" : "Back to Ask" }}</button>
+          <button v-if="view !== 'ask'" type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'ask'">Back to Ask</button>
+          <template v-else>
+            <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'dashboard'">Dashboard</button>
+            <button type="button" class="shrink-0 rounded-md px-2 py-0.5 transition-colors hover:bg-muted hover:text-foreground" @click="view = 'verified'">Verified queries</button>
+          </template>
         </span>
         <span class="flex items-center gap-1.5"><kbd class="rounded bg-muted px-1.5 py-0.5 font-sans">Esc</kbd> close <CornerDownLeft class="ml-2 h-3 w-3" /> ask</span>
       </div>

@@ -372,6 +372,11 @@ export const buildDataCompareSyncPlan = forward("buildDataCompareSyncPlan");
 // AI
 export const aiComplete = forward("aiComplete");
 export const aiAsk = forward("aiAsk");
+export const aiPinDashboardTile = forward("aiPinDashboardTile");
+export const aiListDashboardTiles = forward("aiListDashboardTiles");
+export const aiRenameDashboardTile = forward("aiRenameDashboardTile");
+export const aiDeleteDashboardTile = forward("aiDeleteDashboardTile");
+export const aiReorderDashboardTiles = forward("aiReorderDashboardTiles");
 export const aiSaveVerifiedQuery = forward("aiSaveVerifiedQuery");
 export const aiListVerifiedQueries = forward("aiListVerifiedQueries");
 export const aiDeleteVerifiedQuery = forward("aiDeleteVerifiedQuery");
@@ -1034,6 +1039,7 @@ export type {
   AiAskAnswer,
   AiAskRequest,
   VerifiedQuery,
+  DashboardTile,
   AiCompletionRequest,
   AiTaskContract,
   AiStreamChunk,

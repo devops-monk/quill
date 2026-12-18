@@ -130,6 +130,45 @@ pub async fn ai_delete_verified_query(state: State<'_, Arc<AppState>>, id: Strin
 }
 
 #[tauri::command]
+pub async fn ai_pin_dashboard_tile(
+    state: State<'_, Arc<AppState>>,
+    tile: dbx_core::ai::text2sql::dashboard::DashboardTile,
+) -> Result<dbx_core::ai::text2sql::dashboard::DashboardTile, String> {
+    dbx_core::ai::text2sql::dashboard::pin(&state, tile).await
+}
+
+#[tauri::command]
+pub async fn ai_list_dashboard_tiles(
+    state: State<'_, Arc<AppState>>,
+    connection_id: String,
+) -> Result<Vec<dbx_core::ai::text2sql::dashboard::DashboardTile>, String> {
+    state.storage.load_dashboard_tiles(&connection_id).await
+}
+
+#[tauri::command]
+pub async fn ai_rename_dashboard_tile(
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    title: String,
+) -> Result<(), String> {
+    state.storage.rename_dashboard_tile(&id, &title).await
+}
+
+#[tauri::command]
+pub async fn ai_delete_dashboard_tile(state: State<'_, Arc<AppState>>, id: String) -> Result<(), String> {
+    state.storage.delete_dashboard_tile(&id).await
+}
+
+#[tauri::command]
+pub async fn ai_reorder_dashboard_tiles(
+    state: State<'_, Arc<AppState>>,
+    connection_id: String,
+    ordered_ids: Vec<String>,
+) -> Result<(), String> {
+    state.storage.reorder_dashboard_tiles(&connection_id, ordered_ids).await
+}
+
+#[tauri::command]
 pub async fn ai_stream(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,

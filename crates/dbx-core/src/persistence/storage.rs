@@ -19,6 +19,7 @@ use uuid::Uuid;
 #[cfg(feature = "mq-admin")]
 use dbx_types::mqtt::{MqttMessage, MqttMessageDirection};
 
+use crate::ai::text2sql::dashboard::DashboardTile;
 use crate::ai::text2sql::verified::VerifiedQuery;
 use crate::ai::{
     AiChatMessage, AiChatSelectionState, AiConfig, AiConfigItem, AiConversation, AiProvider, AiRun, AiRunFifoCategory,
@@ -131,6 +132,7 @@ const USER_DATA_TABLES: &[&str] = &[
     "state_store",
     "prompt_templates",
     "verified_queries",
+    "dashboard_tiles",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1295,6 +1297,18 @@ const SCHEMA_STATEMENTS: &[&str] = &[
         created_at TEXT NOT NULL DEFAULT ''
     )",
     "CREATE INDEX IF NOT EXISTS idx_verified_queries_connection ON verified_queries (connection_id)",
+    "CREATE TABLE IF NOT EXISTS dashboard_tiles (
+        id TEXT PRIMARY KEY,
+        connection_id TEXT NOT NULL,
+        database TEXT NOT NULL DEFAULT '',
+        schema_name TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        question TEXT NOT NULL DEFAULT '',
+        sql TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT ''
+    )",
+    "CREATE INDEX IF NOT EXISTS idx_dashboard_tiles_connection ON dashboard_tiles (connection_id, position)",
 ];
 
 fn migration_counts_json(preflight: &MigrationPreflight) -> String {
@@ -6586,6 +6600,130 @@ impl Storage {
         self.with_conn(move |conn| {
             conn.execute("DELETE FROM verified_queries WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
             Ok(())
+        })
+        .await
+    }
+
+    // Dashboard tiles (pinned Ask answers)
+
+    /// Append a tile to the end of its connection's dashboard.
+    pub async fn save_dashboard_tile(&self, tile: DashboardTile) -> Result<DashboardTile, String> {
+        crate::ai::text2sql::dashboard::validate_tile(&tile)?;
+        let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+        self.with_conn(move |conn| {
+            let next: i64 = conn
+                .query_row(
+                    "SELECT COALESCE(MAX(position), -1) + 1 FROM dashboard_tiles WHERE connection_id = ?1",
+                    params![tile.connection_id],
+                    |row| row.get(0),
+                )
+                .map_err(|e| e.to_string())?;
+            let saved = DashboardTile { position: next, created_at: now, ..tile };
+            conn.execute(
+                "INSERT INTO dashboard_tiles (id, connection_id, database, schema_name, title, question, sql, position, created_at) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    saved.id,
+                    saved.connection_id,
+                    saved.database,
+                    saved.schema,
+                    saved.title,
+                    saved.question,
+                    saved.sql,
+                    saved.position,
+                    saved.created_at
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(saved)
+        })
+        .await
+    }
+
+    pub async fn load_dashboard_tiles(&self, connection_id: &str) -> Result<Vec<DashboardTile>, String> {
+        let connection_id = connection_id.to_string();
+        self.with_conn(move |conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id, connection_id, database, schema_name, title, question, sql, position, created_at \
+                     FROM dashboard_tiles WHERE connection_id = ?1 ORDER BY position, created_at, id",
+                )
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(params![connection_id], |row| {
+                    Ok(DashboardTile {
+                        id: row.get(0)?,
+                        connection_id: row.get(1)?,
+                        database: row.get(2)?,
+                        schema: row.get(3)?,
+                        title: row.get(4)?,
+                        question: row.get(5)?,
+                        sql: row.get(6)?,
+                        position: row.get(7)?,
+                        created_at: row.get(8)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        })
+        .await
+    }
+
+    pub async fn rename_dashboard_tile(&self, id: &str, title: &str) -> Result<(), String> {
+        let id = id.to_string();
+        let title = crate::ai::text2sql::dashboard::clean_title(title, "");
+        self.with_conn(move |conn| {
+            let rows = conn
+                .execute("UPDATE dashboard_tiles SET title = ?1 WHERE id = ?2", params![title, id])
+                .map_err(|e| e.to_string())?;
+            if rows == 0 {
+                Err("tile not found".to_string())
+            } else {
+                Ok(())
+            }
+        })
+        .await
+    }
+
+    pub async fn delete_dashboard_tile(&self, id: &str) -> Result<(), String> {
+        let id = id.to_string();
+        self.with_conn(move |conn| {
+            conn.execute("DELETE FROM dashboard_tiles WHERE id = ?1", params![id]).map_err(|e| e.to_string())?;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Rewrite the display order of a connection's tiles. Ids not listed keep
+    /// their relative order after the listed ones.
+    pub async fn reorder_dashboard_tiles(&self, connection_id: &str, ordered_ids: Vec<String>) -> Result<(), String> {
+        let connection_id = connection_id.to_string();
+        self.with_conn(move |conn| {
+            let tx = conn.transaction().map_err(|e| e.to_string())?;
+            let remaining: Vec<String> = {
+                let mut stmt = tx
+                    .prepare(
+                        "SELECT id FROM dashboard_tiles WHERE connection_id = ?1 ORDER BY position, created_at, id",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let rows =
+                    stmt.query_map(params![connection_id], |row| row.get::<_, String>(0)).map_err(|e| e.to_string())?;
+                rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?
+            };
+            let mut order: Vec<String> = ordered_ids.into_iter().filter(|id| remaining.contains(id)).collect();
+            for id in remaining {
+                if !order.contains(&id) {
+                    order.push(id);
+                }
+            }
+            for (position, id) in order.iter().enumerate() {
+                tx.execute(
+                    "UPDATE dashboard_tiles SET position = ?1 WHERE id = ?2 AND connection_id = ?3",
+                    params![position as i64, id, connection_id],
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            tx.commit().map_err(|e| e.to_string())
         })
         .await
     }
@@ -14792,6 +14930,54 @@ mod tests {
         storage.delete_verified_query("v1").await.unwrap();
         assert!(storage.load_verified_queries("c1").await.unwrap().is_empty());
         assert!(storage.save_verified_query(VerifiedQuery { sql: " ".into(), ..make("v4", "c1") }).await.is_err());
+
+        std::fs::remove_file(&db).ok();
+    }
+
+    // --- Dashboard tiles ---
+
+    #[tokio::test]
+    async fn dashboard_tiles_keep_order_and_support_rename_reorder_delete() {
+        use crate::ai::text2sql::dashboard::DashboardTile;
+        let db = temp_db_path("dashboard-tiles");
+        let storage = crate::persistence::test_storage::open(&db).await.unwrap();
+        let make = |id: &str, connection: &str| DashboardTile {
+            id: id.to_string(),
+            connection_id: connection.to_string(),
+            database: String::new(),
+            schema: String::new(),
+            title: format!("Tile {id}"),
+            question: String::new(),
+            sql: "SELECT 1".to_string(),
+            position: 99,
+            created_at: String::new(),
+        };
+
+        for id in ["a", "b", "c"] {
+            storage.save_dashboard_tile(make(id, "c1")).await.unwrap();
+        }
+        storage.save_dashboard_tile(make("z", "c2")).await.unwrap();
+
+        let ids = |tiles: Vec<DashboardTile>| tiles.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        let tiles = storage.load_dashboard_tiles("c1").await.unwrap();
+        assert_eq!(
+            tiles.iter().map(|t| t.position).collect::<Vec<_>>(),
+            vec![0, 1, 2],
+            "positions are assigned on pin"
+        );
+        assert_eq!(ids(tiles), vec!["a", "b", "c"]);
+
+        storage.reorder_dashboard_tiles("c1", vec!["c".into(), "a".into(), "ghost".into()]).await.unwrap();
+        assert_eq!(ids(storage.load_dashboard_tiles("c1").await.unwrap()), vec!["c", "a", "b"]);
+        assert_eq!(ids(storage.load_dashboard_tiles("c2").await.unwrap()), vec!["z"]);
+
+        storage.rename_dashboard_tile("a", "  Revenue  ").await.unwrap();
+        let renamed = storage.load_dashboard_tiles("c1").await.unwrap();
+        assert_eq!(renamed.iter().find(|t| t.id == "a").unwrap().title, "Revenue");
+        assert!(storage.rename_dashboard_tile("nope", "x").await.is_err());
+
+        storage.delete_dashboard_tile("c").await.unwrap();
+        assert_eq!(ids(storage.load_dashboard_tiles("c1").await.unwrap()), vec!["a", "b"]);
 
         std::fs::remove_file(&db).ok();
     }

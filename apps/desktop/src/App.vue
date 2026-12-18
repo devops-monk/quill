@@ -2182,9 +2182,9 @@ const askBarContextLabel = computed(() => {
 
 const askBarTarget = computed(() => (showAskBar.value ? editorAiTarget(activeTab.value?.id) : null));
 
-function openAskResultInEditor(sql: string) {
+function openAskResultInEditor(sql: string, override?: { database: string; schema?: string }) {
   const target = askBarTarget.value;
-  queryStore.createTab(target?.connectionId ?? "", target?.database ?? "", undefined, "query", target?.schema, sql, undefined, { forceNew: true });
+  queryStore.createTab(target?.connectionId ?? "", override?.database ?? target?.database ?? "", undefined, "query", override ? override.schema : target?.schema, sql, undefined, { forceNew: true });
 }
 
 function handleAskBarShortcut(e: KeyboardEvent) {

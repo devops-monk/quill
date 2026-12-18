@@ -692,6 +692,38 @@ export interface VerifiedQuery {
   createdAt: string;
 }
 
+export interface DashboardTile {
+  id: string;
+  connectionId: string;
+  database: string;
+  schema: string;
+  title: string;
+  question: string;
+  sql: string;
+  position: number;
+  createdAt: string;
+}
+
+export async function aiPinDashboardTile(tile: DashboardTile): Promise<DashboardTile> {
+  return invoke("ai_pin_dashboard_tile", { tile });
+}
+
+export async function aiListDashboardTiles(connectionId: string): Promise<DashboardTile[]> {
+  return invoke("ai_list_dashboard_tiles", { connectionId });
+}
+
+export async function aiRenameDashboardTile(id: string, title: string): Promise<void> {
+  return invoke("ai_rename_dashboard_tile", { id, title });
+}
+
+export async function aiDeleteDashboardTile(id: string): Promise<void> {
+  return invoke("ai_delete_dashboard_tile", { id });
+}
+
+export async function aiReorderDashboardTiles(connectionId: string, orderedIds: string[]): Promise<void> {
+  return invoke("ai_reorder_dashboard_tiles", { connectionId, orderedIds });
+}
+
 export async function aiSaveVerifiedQuery(query: VerifiedQuery): Promise<VerifiedQuery> {
   return invoke("ai_save_verified_query", { query });
 }
