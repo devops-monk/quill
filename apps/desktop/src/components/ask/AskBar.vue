@@ -7,6 +7,7 @@ import { useSettingsStore, normalizeAiConfig, getAiProviderPreset } from "@/stor
 import { isAiConfigModelCandidate } from "@/lib/ai/aiConfigCandidates";
 import { runtimeEffortFromPreference } from "@/lib/ai/aiEffortPreference";
 import { isTauriRuntime } from "@/lib/backend/tauriRuntime";
+import { uuid } from "@/lib/common/utils";
 import type { QueryResult } from "@/types/database";
 
 const props = defineProps<{
@@ -110,7 +111,7 @@ async function saveVerified() {
   savingVerified.value = true;
   runError.value = "";
   try {
-    await aiSaveVerifiedQuery({ id: crypto.randomUUID(), connectionId: props.connectionId, database: props.database, schema: props.schema ?? "", question: question.value.trim(), sql: sqlDraft.value.trim(), createdAt: "" });
+    await aiSaveVerifiedQuery({ id: uuid(), connectionId: props.connectionId, database: props.database, schema: props.schema ?? "", question: question.value.trim(), sql: sqlDraft.value.trim(), createdAt: "" });
     verified.value = true;
   } catch (e) {
     runError.value = e instanceof Error ? e.message : String(e);
