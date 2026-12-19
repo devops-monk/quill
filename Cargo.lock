@@ -2143,7 +2143,7 @@ dependencies = [
 
 [[package]]
 name = "dbx"
-version = "0.6.51"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "axum",
